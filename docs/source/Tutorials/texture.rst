@@ -132,16 +132,18 @@ you can wrap it in a :class:`~elasticipy.crystal_texture.MTEXTexture` to compute
 
     cs = symmetry('m-3m')
     odf = fibreODF(vector3d(1, 1, 1), vector3d(0, 0, 1), halfwidth=10*degree)  # <111> || Z fibre
-    texture = MTEXTexture(odf, seed=42)
 
     C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)  # Copper, mp-30
-    C_hill = C.Hill_average(orientations=texture)
+    C_voigt = C.Voigt_average(orientations=odf)
+    C_reuss = C.Reuss_average(orientations=odf)
+    C_hill = C.Hill_average(orientations=odf)
 
 Any ODF defined with MTEX can be used (``unimodalODF``, ``fibreODF``, ``uniformODF``, ``BinghamODF``, or an ODF
 estimated from EBSD data with ``calcODF``). The ODF-weighted mean is estimated by drawing random orientations from
-the ODF; pass ``num_samples`` and ``seed`` to :class:`~elasticipy.crystal_texture.MTEXTexture` to control the
-accuracy and the reproducibility of the estimate. Such a texture can also be mixed with other texture components,
-e.g. ``texture + DiscreteTexture.Goss()``.
+the ODF. To control the accuracy and the reproducibility of the estimate, wrap the ODF explicitly in a
+:class:`~elasticipy.crystal_texture.MTEXTexture` with the ``num_samples`` and ``seed`` arguments, e.g.
+``C.Hill_average(orientations=MTEXTexture(odf, num_samples=50000, seed=42))``. Such a texture can also be mixed
+with other texture components, e.g. ``MTEXTexture(odf) + DiscreteTexture.Goss()``.
 
 Random sampling
 ~~~~~~~~~~~~~~~

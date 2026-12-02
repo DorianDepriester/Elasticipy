@@ -189,6 +189,22 @@ class TestMTEXTexture(unittest.TestCase):
             C_avg = C.average(method=method, orientations=t)
             assert C_avg._matrix.shape == (6, 6)
 
+    def test_odf_passed_directly_to_averages(self):
+        odf = uniformODF(symmetry('m-3m'))
+        C_voigt = C.Voigt_average(orientations=odf)
+        assert np.allclose(C_voigt._matrix, C.Voigt_average()._matrix, atol=3.)
+        C_reuss = C.Reuss_average(orientations=odf)
+        C_hill = C.Hill_average(orientations=odf)
+        C_avg = C.average('hill', orientations=odf)
+        for C_m in (C_reuss, C_hill, C_avg):
+            assert C_m._matrix.shape == (6, 6)
+
+    def test_unimodal_odf_directly_matches_goss(self):
+        cs = symmetry('m-3m')
+        odf = unimodalODF(rotation.byEuler(0 * degree, 45 * degree, 0 * degree), cs, halfwidth=0.5 * degree)
+        goss = DiscreteTexture.Goss()
+        assert np.allclose(C.Voigt_average(orientations=odf)._matrix, (C * goss)._matrix, atol=1.)
+
     def test_composite_texture(self):
         odf = unimodalODF(rotation.byEuler(0 * degree, 45 * degree, 0 * degree), symmetry('m-3m'), halfwidth=5 * degree)
         t = MTEXTexture(odf, num_samples=5000, seed=1) + DiscreteTexture.Goss()

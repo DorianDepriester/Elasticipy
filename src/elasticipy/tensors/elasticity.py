@@ -9,6 +9,14 @@ import numpy as np
 import re
 from warnings import warn
 
+
+def _as_texture(orientations):
+    # An ODF defined with MTEX (Python version) is accepted directly: it is wrapped in a MTEXTexture
+    if orientations is not None and hasattr(orientations, 'discreteSample'):
+        from elasticipy.crystal_texture import MTEXTexture
+        return MTEXTexture(orientations)
+    return orientations
+
 def _elementwise_property(func):
     @property
     @wraps(func)
@@ -927,7 +935,7 @@ class StiffnessTensor(SymmetricFourthOrderTensor):
         ----------
         axis : int, optional
             If provided, the average is computed along this axis. Otherwise, the mean is computed on the flattened array.
-        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture, optional
+        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture or mtex ODF (mtex.SO3Fun), optional
             Orientation to use to compute the average. If the object is a single tensor, all the rotated tensor will be
             computed accordingly, before computing the mean.
 
@@ -1002,7 +1010,7 @@ class StiffnessTensor(SymmetricFourthOrderTensor):
         elif orientations is None:
             return self.infinite_random_average()
         else:
-            C_rotated = self * orientations
+            C_rotated = self * _as_texture(orientations)
             if C_rotated.ndim:
                 return C_rotated.Voigt_average()
             else:
@@ -1019,7 +1027,7 @@ class StiffnessTensor(SymmetricFourthOrderTensor):
         ----------
         axis : int, optional
             If provided, axis to compute the average along with. If none, the average is computed on the flattened array
-        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture, optional
+        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture or mtex ODF (mtex.SO3Fun), optional
             Orientation to use to compute the average. If the object is a single tensor, all the rotated tensor will be
             computed accordingly, before computing the mean.
 
@@ -1102,7 +1110,7 @@ class StiffnessTensor(SymmetricFourthOrderTensor):
         ----------
         axis : int, optional
             If provided, axis to compute the average along with. If none, the average is computed on the flattened array
-        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture, optional
+        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture or mtex ODF (mtex.SO3Fun), optional
             Orientation to use to compute the average. If the object is a single tensor, all the rotated tensor will be
             computed accordingly, before computing the mean.
 
@@ -1188,7 +1196,7 @@ class StiffnessTensor(SymmetricFourthOrderTensor):
             If provided, axis to compute the average along with. If none, the average is computed on the flattened array
         method : str {'Voigt', 'Reuss', 'Hill'}
             Method to use to compute the average.
-        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture, optional
+        orientations : scipy.spatial.transform.Rotation or orix.quaternion.orientation.Orientation or crystal_texture.CrystalTexture or crystal_texture.CompositeTexture or mtex ODF (mtex.SO3Fun), optional
             Orientation to use to compute the average. If the object is a single tensor, all the rotated tensor will be
             computed accordingly, before computing the mean.
 
@@ -2245,7 +2253,7 @@ class ComplianceTensor(StiffnessTensor):
         elif orientations is None:
             return self.infinite_random_average()
         else:
-            C_rotated = self * orientations
+            C_rotated = self * _as_texture(orientations)
             if C_rotated.ndim:
                 return C_rotated.Reuss_average()
             else:
