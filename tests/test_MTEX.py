@@ -116,3 +116,27 @@ class TestOrientationsFromMTEX(unittest.TestCase):
             orientations_from_MTEX([1, 2, 3])
         with pytest.raises(TypeError):
             orientations_from_MTEX("not a rotation")
+
+
+class TestTensorTimesMTEXRotation(unittest.TestCase):
+    def test_second_order_tensor_times_mtex_rotation(self):
+        rot = rotation.byEuler(90 * degree, 35.26438968 * degree, 45 * degree)
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        o = orientations_from_MTEX(rot)
+        np.testing.assert_allclose((T * rot).matrix, (T * o).matrix, atol=1e-12)
+
+    def test_fourth_order_tensor_times_mtex_rotation(self):
+        rot = rotation.byEuler(90 * degree, 35.26438968 * degree, 45 * degree)
+        o = orientations_from_MTEX(rot)
+        np.testing.assert_allclose((C_MONO * rot)._matrix, (C_MONO * o)._matrix, atol=1e-8)
+
+    def test_tensor_times_mtex_rotation_array(self):
+        rots = rotation.byEuler(np.array([0., 10., 20.]) * degree, 45 * degree, 0 * degree)
+        o = orientations_from_MTEX(rots)
+        C_rot = C_MONO * rots
+        assert C_rot.shape == (3,)
+        np.testing.assert_allclose(C_rot._matrix, (C_MONO * o)._matrix, atol=1e-8)
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        T_rot = T * rots
+        assert T_rot.shape == (3,)
+        np.testing.assert_allclose(T_rot.matrix, (T * o).matrix, atol=1e-12)

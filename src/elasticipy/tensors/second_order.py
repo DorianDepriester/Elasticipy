@@ -46,6 +46,8 @@ def _skew_symmetric_part(matrix):
 def _orientation_shape(g):
     if is_orix_rotation(g):
         return g.shape
+    elif is_mtex_rotation(g):
+        return g.data.shape[:-1]
     else:
         return (len(g),)
 
@@ -54,11 +56,13 @@ def _is_single_rotation(rotation):
         return rotation.single
     elif is_orix_rotation(rotation):
         return rotation.size == 1
+    elif is_mtex_rotation(rotation):
+        return rotation.data.ndim == 1
     elif hasattr(rotation, "shape"):
         return rotation.shape == ()
     else:
-        raise TypeError('The input argument must be of class scipy.transform.Rotation or '
-                        'orix.quaternion.rotation.Rotation')
+        raise TypeError('The input argument must be of class scipy.transform.Rotation, '
+                        'orix.quaternion.rotation.Rotation or mtex.rotation')
 
 _voigt_numbering = [[0, 0], [1, 1], [2, 2], [1, 2], [0, 2], [0, 1]]
 
@@ -450,7 +454,7 @@ class SecondOrderTensor:
         """
         if isinstance(B, SecondOrderTensor):
             return self.dot(B, mode='pair')
-        elif isinstance(B, Rotation) or is_orix_rotation(B):
+        elif is_rotation(B):
             return self.rotate(B, mode='pair')
         elif isinstance(B, (float, int)):
             return self.__class__(self.matrix * B)
@@ -2233,7 +2237,7 @@ def rotation_to_matrix(rotation, return_transpose=False):
 
     Parameters
     ----------
-    rotation : scipy.spatial.Rotation or orix.quaternion.Rotation or damask._rotation.Rotation
+    rotation : scipy.spatial.Rotation or orix.quaternion.Rotation or damask._rotation.Rotation or mtex.rotation
         Object to convert
     return_transpose : bool, optional
         If true, it will also return the transpose matrix as a 2nd output argument
@@ -2249,12 +2253,16 @@ def rotation_to_matrix(rotation, return_transpose=False):
         matrix = inv_rotation.to_matrix()
         if matrix.shape == (1,3,3):
             matrix = matrix[0]
+    elif is_mtex_rotation(rotation):
+        # Same convention as orientations_from_MTEX: the MTEX rotation matrix is applied directly
+        # (the conjugation there and the inversion of orix rotations here cancel out)
+        matrix = np.asarray(rotation.matrix(), dtype=float)
     elif is_damask_rotation(rotation):
         inv_rotation = ~rotation
         matrix = inv_rotation.as_matrix()
     else:
-        raise TypeError('The input argument must be of class scipy.transform.Rotation or '
-                        'orix.quaternion.rotation.Rotation')
+        raise TypeError('The input argument must be of class scipy.transform.Rotation, '
+                        'orix.quaternion.rotation.Rotation or mtex.rotation')
     if return_transpose:
         return matrix, _transpose_matrix(matrix)
     else:
@@ -2275,6 +2283,24 @@ def is_orix_rotation(other):
         True if other.to_matrix() exists
     """
     return hasattr(other, "to_matrix") and callable(getattr(other, "to_matrix"))
+
+def is_mtex_rotation(other):
+    """
+    Check whether the argument is a rotation/orientation from MTEX (Python version), by looking at
+    the existing attributes (``data`` quaternion coefficients and ``matrix`` method). MTEX is not
+    imported: it remains an optional dependency.
+
+    Parameters
+    ----------
+    other : any
+        object to test
+    Returns
+    -------
+    bool
+        True if other has both quaternion ``data`` and a ``matrix`` method (MTEX signature)
+    """
+    return (not isinstance(other, Rotation)) and not is_orix_rotation(other) \
+        and hasattr(other, "data") and callable(getattr(other, "matrix", None))
 
 def is_damask_rotation(other):
     """
@@ -2302,4 +2328,4 @@ def is_rotation(a):
     -------
     bool
     """
-    return isinstance(a, Rotation) or is_orix_rotation(a) or is_damask_rotation(a)
+    return isinstance(a, Rotation) or is_orix_rotation(a) or is_mtex_rotation(a) or is_damask_rotation(a)
