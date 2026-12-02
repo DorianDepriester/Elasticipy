@@ -117,6 +117,8 @@ Again, the Hill average can be computed as follows:
      [  0.23   6.85  -7.07  -0.    43.01  -0.  ]
      [  0.     0.    -0.     6.62   0.    47.45]]
 
+.. _mtex_odfs:
+
 MTEX ODFs
 =========
 If you already defined your texture as an Orientation Distribution Function (ODF) with the
@@ -194,3 +196,38 @@ Fibre textures can be drawn in a simular way. E.g.:
     >>> gamma = FibreTexture.gamma()
     >>> fig, ax = gamma.plot_as_pole_figure(uvw=[1,0,0], symmetrise=True)
     >>> fig.show()
+
+Texture analysis with MTEX
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+For the analysis of experimental textures (e.g. measured by EBSD), the
+`Python port of MTEX <https://github.com/mtex-toolbox/pymtex>`_ (``pip install mtex``, requires Python >= 3.12)
+is more adapted than Elasticipy: it can import EBSD data, compute measured pole figures, reconstruct an
+Orientation Distribution Function (ODF) from them, and plot pole figures, ODF sections or fibre sections:
+
+.. code-block:: python
+
+    from mtex import loadEBSD, calcPoleFigure, calcODF, symmetry, Miller, degree
+
+    cs = symmetry('m-3m')
+    ebsd = loadEBSD('myfile.ctf', CS=cs)                        # import EBSD data
+    pf = calcPoleFigure(ebsd, Miller(1, 0, 0, cs=cs))           # measured pole figure
+    odf = calcODF(pf, halfwidth=5*degree, resolution=5*degree)  # ODF reconstructed from the data
+
+Model textures can also be defined directly as ODFs with ``unimodalODF``, ``fibreODF``, ``uniformODF`` or
+``BinghamODF``, and combined algebraically within MTEX, e.g. ``odf = 0.6 * odf1 + 0.4 * odf2``.
+
+Once the ODF is defined in MTEX, it can be passed directly to Elasticipy to compute the texture-weighted
+effective properties (see :ref:`mtex_odfs`):
+
+.. code-block:: python
+
+    from elasticipy.tensors.elasticity import StiffnessTensor
+
+    C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)  # Copper, mp-30
+    C_voigt = C.Voigt_average(orientations=odf)
+    C_reuss = C.Reuss_average(orientations=odf)
+    C_hill = C.Hill_average(orientations=odf)
+
+To control the accuracy and the reproducibility of the orientation sampling performed by Elasticipy, wrap the
+ODF in a :class:`~elasticipy.crystal_texture.MTEXTexture` with the ``num_samples`` and ``seed`` arguments, e.g.
+``C.Hill_average(orientations=MTEXTexture(odf, num_samples=50000, seed=42))``.
