@@ -19,6 +19,51 @@ ANGLE_59 = 58.97991646
 ANGLE_63 = 63.43494882
 ANGLE_74 = 74.20683095
 
+def orientations_from_MTEX(rotations):
+    """
+    Convert discrete MTEX rotation(s)/orientation(s) to orix orientation(s).
+
+    MTEX (``pip install mtex``) is an optional dependency, not required to use Elasticipy: only the
+    quaternion coefficients of the MTEX object are read here, so ``mtex`` must be installed solely
+    when this function is called. Note that MTEX requires Python >= 3.12.
+
+    MTEX rotations/orientations are crystal-to-specimen (crystal2lab), whereas orix orientations
+    are used in Elasticipy through their inverse (lab2crystal, e.g. ``~orientation * direction``).
+    The quaternion is therefore conjugated, so that an MTEX object built with Bunge-Euler angles is
+    equivalent to ``orix.quaternion.Orientation.from_euler`` with the same angles.
+
+    Parameters
+    ----------
+    rotations : mtex.rotation or mtex.orientation or array-like
+        Rotation(s) or orientation(s) defined with MTEX, or directly an array of quaternion
+        coefficients (scalar-first order, as in MTEX) of shape (..., 4)
+
+    Returns
+    -------
+    orix.quaternion.Orientation
+        Orientation array of shape ``rotations.shape`` (a single rotation gives shape (1,)).
+        It can be used like a scipy.spatial.transform.Rotation array, e.g. ``tensor * orientations``
+        returns the tensor rotated by each orientation.
+
+    See Also
+    --------
+    DiscreteTexture.from_MTEX : Create a crystallographic texture from a single MTEX rotation
+
+    Examples
+    --------
+    >>> from mtex import rotation, degree  # doctest: +SKIP
+    >>> rot = rotation.byEuler([0, 10, 20]*degree, 45*degree, 0)  # doctest: +SKIP
+    >>> o = orientations_from_MTEX(rot)  # doctest: +SKIP
+    """
+    data = getattr(rotations, 'data', rotations)
+    try:
+        data = np.asarray(data, dtype=float)
+    except (TypeError, ValueError):
+        raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4") from None
+    if data.ndim == 0 or data.shape[-1] != 4:
+        raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4")
+    return ~Orientation(Quaternion(data))
+
 class CrystalTexture(ABC):
     _title = 'Abstract class for crystallographic texture'
 
@@ -486,8 +531,7 @@ class DiscreteTexture(CrystalTexture):
         Parameters
         ----------
         rotation : mtex.rotation or mtex.orientation
-            Rotation (or orientation) defined with MTEX. Its quaternion coefficients (scalar-first
-            order, as in MTEX) are conjugated to match the orix convention.
+            Rotation (or orientation) defined with MTEX, converted with orientations_from_MTEX
         phase : Phase, optional
             Structure of the crystal
 
@@ -497,6 +541,7 @@ class DiscreteTexture(CrystalTexture):
 
         See Also
         --------
+        orientations_from_MTEX : Convert discrete MTEX rotations to an orix Orientation array
         cube : Create a Cube single-orientation crystallographic texture
 
         Examples
@@ -505,14 +550,7 @@ class DiscreteTexture(CrystalTexture):
         >>> rot = rotation.byEuler(0, 45*degree, 0)  # doctest: +SKIP
         >>> t = DiscreteTexture.from_MTEX(rot)  # doctest: +SKIP
         """
-        data = getattr(rotation, 'data', rotation)
-        try:
-            data = np.asarray(data, dtype=float)
-        except (TypeError, ValueError):
-            raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4") from None
-        if data.ndim == 0 or data.shape[-1] != 4:
-            raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4")
-        o = ~Orientation(Quaternion(data))
+        o = orientations_from_MTEX(rotation)
         return cls(o, phase=phase)
 
     def sample(self, num=50, seed=None):

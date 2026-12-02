@@ -13,8 +13,9 @@ from orix.quaternion import Orientation
 from orix.vector import Vector3d
 from orix.crystal_map import Phase
 
-from elasticipy.crystal_texture import DiscreteTexture
+from elasticipy.crystal_texture import DiscreteTexture, orientations_from_MTEX
 from elasticipy.tensors.elasticity import StiffnessTensor
+from elasticipy.tensors.second_order import SecondOrderTensor
 
 PHASE = Phase(point_group="m-3m")
 C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)
@@ -71,3 +72,47 @@ class TestFromMTEX(unittest.TestCase):
             DiscreteTexture.from_MTEX([1, 2, 3])
         with pytest.raises(TypeError):
             DiscreteTexture.from_MTEX("not a rotation")
+
+
+class TestOrientationsFromMTEX(unittest.TestCase):
+    def test_single_rotation(self):
+        rot = rotation.byEuler(35.26438968 * degree, 45 * degree, 0 * degree)
+        o = orientations_from_MTEX(rot)
+        assert isinstance(o, Orientation)
+        assert o.shape == (1,)
+        expected = Orientation.from_euler([35.26438968, 45., 0.], degrees=True)
+        assert np.allclose(o.to_matrix()[0], expected.to_matrix()[0])
+
+    def test_discrete_orientations_array(self):
+        angles = np.array([0., 10., 20.])
+        rot = rotation.byEuler(angles * degree, 45 * degree, 0 * degree)
+        o = orientations_from_MTEX(rot)
+        assert o.shape == (3,)
+        expected = Orientation.from_euler(np.stack([angles, np.full(3, 45.), np.zeros(3)], axis=1), degrees=True)
+        assert np.allclose(o.to_matrix(), expected.to_matrix())
+
+    def test_raw_quaternion_array(self):
+        rot = rotation.byEuler(np.array([0., 10.]) * degree, 45 * degree, 0 * degree)
+        o = orientations_from_MTEX(rot.data)
+        assert o.shape == (2,)
+        assert np.allclose(o.to_matrix(), orientations_from_MTEX(rot).to_matrix())
+
+    def test_rotate_tensors_elementwise(self):
+        angles = np.array([0., 10., 20.])
+        rot = rotation.byEuler(angles * degree, 45 * degree, 0 * degree)
+        o = orientations_from_MTEX(rot)
+        C_rot = C * o
+        assert C_rot.shape == (3,)
+        for i in range(3):
+            single = orientations_from_MTEX(rotation.byEuler(angles[i] * degree, 45 * degree, 0 * degree))
+            assert np.allclose(C_rot[i]._matrix, (C * single)._matrix)
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        T_rot = T * o
+        assert T_rot.shape == (3,)
+        assert np.allclose(T_rot[2].matrix, (T * o[2]).matrix)
+
+    def test_invalid_input(self):
+        with pytest.raises(TypeError):
+            orientations_from_MTEX([1, 2, 3])
+        with pytest.raises(TypeError):
+            orientations_from_MTEX("not a rotation")
