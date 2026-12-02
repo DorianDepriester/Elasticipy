@@ -117,6 +117,32 @@ Again, the Hill average can be computed as follows:
      [  0.23   6.85  -7.07  -0.    43.01  -0.  ]
      [  0.     0.    -0.     6.62   0.    47.45]]
 
+MTEX ODFs
+=========
+If you already defined your texture as an Orientation Distribution Function (ODF) with the
+`Python port of MTEX <https://github.com/mtex-toolbox/pymtex>`_ (``pip install mtex``, requires Python >= 3.12),
+you can wrap it in a :class:`~elasticipy.crystal_texture.MTEXTexture` to compute texture-weighted averages
+(Voigt, Reuss, Hill) directly from the MTEX ODF:
+
+.. code-block:: python
+
+    from mtex import symmetry, fibreODF, vector3d, degree
+    from elasticipy.crystal_texture import MTEXTexture
+    from elasticipy.tensors.elasticity import StiffnessTensor
+
+    cs = symmetry('m-3m')
+    odf = fibreODF(vector3d(1, 1, 1), vector3d(0, 0, 1), halfwidth=10*degree)  # <111> || Z fibre
+    texture = MTEXTexture(odf, seed=42)
+
+    C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)  # Copper, mp-30
+    C_hill = C.Hill_average(orientations=texture)
+
+Any ODF defined with MTEX can be used (``unimodalODF``, ``fibreODF``, ``uniformODF``, ``BinghamODF``, or an ODF
+estimated from EBSD data with ``calcODF``). The ODF-weighted mean is estimated by drawing random orientations from
+the ODF; pass ``num_samples`` and ``seed`` to :class:`~elasticipy.crystal_texture.MTEXTexture` to control the
+accuracy and the reproducibility of the estimate. Such a texture can also be mixed with other texture components,
+e.g. ``texture + DiscreteTexture.Goss()``.
+
 Random sampling
 ~~~~~~~~~~~~~~~
 Sample of orientations can be drawn from all kind of textures. While a "random" sample from a single discrete texture
