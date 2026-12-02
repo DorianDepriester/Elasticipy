@@ -1,7 +1,7 @@
 from copy import deepcopy
 
 from matplotlib import pyplot as plt
-from orix.quaternion import Orientation
+from orix.quaternion import Orientation, Quaternion
 from orix.vector import Vector3d, Miller
 from orix.crystal_map import Phase
 from scipy.integrate import quad_vec
@@ -467,6 +467,47 @@ class DiscreteTexture(CrystalTexture):
         """
         o = Orientation.from_euler([ANGLE_59, ANGLE_37, ANGLE_63], degrees=True)
         return DiscreteTexture(o, phase=phase)
+
+    @classmethod
+    def from_MTEX(cls, rotation, phase=None):
+        """
+        Create a crystallographic texture from a rotation or an orientation defined with MTEX (Python version).
+
+        MTEX (``pip install mtex``) is an optional dependency, not required to use Elasticipy: only the
+        quaternion coefficients of the MTEX object are read here, so ``mtex`` must be installed solely
+        when this method is called. Note that MTEX requires Python >= 3.12.
+
+        Parameters
+        ----------
+        rotation : mtex.rotation or mtex.orientation
+            Rotation (or orientation) defined with MTEX. The quaternion coefficients (scalar-first
+            order, as in MTEX) are directly used to define the orientation.
+        phase : Phase, optional
+            Structure of the crystal
+
+        Returns
+        -------
+        DiscreteTexture
+
+        See Also
+        --------
+        cube : Create a Cube single-orientation crystallographic texture
+
+        Examples
+        --------
+        >>> from mtex import rotation, degree  # doctest: +SKIP
+        >>> rot = rotation.byEuler(0, 45*degree, 0)  # doctest: +SKIP
+        >>> t = DiscreteTexture.from_MTEX(rot)  # doctest: +SKIP
+        """
+        data = getattr(rotation, 'data', rotation)
+        try:
+            data = np.asarray(data, dtype=float)
+        except (TypeError, ValueError):
+            raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4") from None
+        if data.ndim == 0 or data.shape[-1] != 4:
+            raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4")
+        o = Orientation(Quaternion(data))
+        return cls(o, phase=phase)
 
     def sample(self, num=50, seed=None):
         return Orientation(np.repeat(self.orientation.data, num, axis=0))
