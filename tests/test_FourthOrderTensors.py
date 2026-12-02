@@ -2,9 +2,12 @@ import unittest
 from elasticipy.tensors.fourth_order import FourthOrderTensor, SymmetricFourthOrderTensor
 import numpy as np
 from scipy.integrate import trapezoid
+from scipy.spatial.transform import Rotation
+from orix.quaternion import Orientation
 
 from elasticipy.tensors.mapping import VoigtMapping
 from elasticipy.tensors.second_order import SecondOrderTensor
+from elasticipy.tensors.elasticity import StiffnessTensor
 
 
 class TestFourthOrderTensor(unittest.TestCase):
@@ -283,6 +286,42 @@ class TestSymmetricFourthOrderTensor(unittest.TestCase):
                 for k in range(5):
                     np.testing.assert_array_almost_equal(AB[i,j,k].full_tensor, np.einsum('...ijmn, ...mnkl->...ijkl', A[i,j].full_tensor, B[k].full_tensor))
                     np.testing.assert_array_almost_equal(AB[i, j, k].matrix(), A[i, j].ddot(B[k]).matrix())
+
+class TestFourthOrderTensorRotation(unittest.TestCase):
+    def test_isotropic_invariant(self):
+        C = StiffnessTensor.isotropic(E=200e3, nu=0.3)
+        g = Rotation.random(random_state=42)
+        np.testing.assert_allclose((C * g)._matrix, C._matrix, atol=1e-8)
+
+    def test_cubic_90z_invariant(self):
+        C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)
+        g = Rotation.from_euler('z', 90, degrees=True)
+        np.testing.assert_allclose((C * g)._matrix, C._matrix, atol=1e-8)
+
+    def test_mul_equals_rotate(self):
+        C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)
+        g = Rotation.random(random_state=42)
+        assert C * g == C.rotate(g)
+
+    def test_rotate_roundtrip(self):
+        C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)
+        g = Rotation.random(random_state=42)
+        np.testing.assert_allclose(((C * g) * g.inv())._matrix, C._matrix, atol=1e-8)
+
+    def test_rotate_array(self):
+        C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)
+        g = Rotation.from_euler('z', 90, degrees=True)
+        gs = Rotation.from_euler('z', np.array([[0.], [45.], [90.]]), degrees=True)
+        C_rot = C * gs
+        assert C_rot.shape == (3,)
+        np.testing.assert_allclose(C_rot[0]._matrix, C._matrix, atol=1e-8)
+        np.testing.assert_allclose(C_rot[2]._matrix, (C * g)._matrix, atol=1e-8)
+
+    def test_rotate_orix_orientation(self):
+        C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)
+        g = Rotation.from_euler('z', 90, degrees=True)
+        o = Orientation.from_scipy_rotation(g)
+        np.testing.assert_allclose((C * o)._matrix, (C * g.inv())._matrix, atol=1e-8)
 
 if __name__ == '__main__':
     unittest.main()
