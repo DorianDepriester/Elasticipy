@@ -30,7 +30,7 @@ Among other features, this package implements:
 - Visualization and tutorials for ease of use,
 - A graphical user interface to plot the spatial dependence of engineering constants,
 - Compatibility with the [Materials Project](https://next-gen.materialsproject.org/) API, [pymatgen](https://pymatgen.org/), 
-[orix](https://orix.readthedocs.io/) and [Damask](https://damask-multiphysics.org/),
+[orix](https://orix.readthedocs.io/), [Damask](https://damask-multiphysics.org/) and the [Python port of MTEX](https://github.com/mtex-toolbox/pymtex) (optional dependency, requires Python >= 3.12),
 - Crystallographic texture -based calculations,
 - Implementation of common yield criteria, such as von Mises, Tresca, Drucker-Prager and Mohr-Coulomb,
 - Finite strains (a.k.a large strains) and hyperelasticity.
