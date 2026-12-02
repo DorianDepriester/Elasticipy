@@ -477,11 +477,17 @@ class DiscreteTexture(CrystalTexture):
         quaternion coefficients of the MTEX object are read here, so ``mtex`` must be installed solely
         when this method is called. Note that MTEX requires Python >= 3.12.
 
+        MTEX rotations/orientations are crystal-to-specimen (crystal2lab), whereas orix orientations
+        are used in Elasticipy through their inverse (lab2crystal, e.g. ``~orientation * direction``).
+        The quaternion is therefore conjugated, so that ``from_MTEX`` of an MTEX object built with
+        Bunge-Euler angles is equivalent to ``orix.quaternion.Orientation.from_euler`` with the same
+        angles.
+
         Parameters
         ----------
         rotation : mtex.rotation or mtex.orientation
-            Rotation (or orientation) defined with MTEX. The quaternion coefficients (scalar-first
-            order, as in MTEX) are directly used to define the orientation.
+            Rotation (or orientation) defined with MTEX. Its quaternion coefficients (scalar-first
+            order, as in MTEX) are conjugated to match the orix convention.
         phase : Phase, optional
             Structure of the crystal
 
@@ -506,7 +512,7 @@ class DiscreteTexture(CrystalTexture):
             raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4") from None
         if data.ndim == 0 or data.shape[-1] != 4:
             raise TypeError("The MTEX rotation must provide quaternion coefficients with a trailing dimension of 4")
-        o = Orientation(Quaternion(data))
+        o = ~Orientation(Quaternion(data))
         return cls(o, phase=phase)
 
     def sample(self, num=50, seed=None):
