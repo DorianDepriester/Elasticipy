@@ -1,6 +1,8 @@
 import unittest
 
 import scipy
+from scipy.spatial.transform import Rotation
+from orix.quaternion import Orientation
 
 from elasticipy.tensors.second_order import SecondOrderTensor, SymmetricSecondOrderTensor, SkewSymmetricSecondOrderTensor
 import numpy as np
@@ -220,6 +222,47 @@ class TestSkewSymmetricSecondOrderTensor(unittest.TestCase):
         with self.assertRaises(ValueError) as context:
             _ = SymmetricSecondOrderTensor(mat)
         self.assertEqual(str(context.exception), expected_error)
+
+class TestSecondOrderTensorRotation(unittest.TestCase):
+    def test_rotate_scipy(self):
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        g = Rotation.from_euler('z', 90, degrees=True)
+        expected = np.array([[3, 0, 0], [-2, 1, 0], [0, 0, 4]])
+        np.testing.assert_allclose((T * g).matrix, expected, atol=1e-12)
+
+    def test_mul_equals_rotate(self):
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        g = Rotation.from_euler('z', 90, degrees=True)
+        assert T * g == T.rotate(g)
+
+    def test_rotate_roundtrip(self):
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        g = Rotation.random(random_state=42)
+        np.testing.assert_allclose(((T * g) * g.inv()).matrix, T.matrix, atol=1e-12)
+
+    def test_rotate_array_pair(self):
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        g = Rotation.from_euler('z', 90, degrees=True)
+        gs = Rotation.from_euler('z', np.array([[0.], [90.]]), degrees=True)
+        T_rot = T * gs
+        assert T_rot.shape == (2,)
+        np.testing.assert_allclose(T_rot[0].matrix, T.matrix, atol=1e-12)
+        np.testing.assert_allclose(T_rot[1].matrix, (T * g).matrix, atol=1e-12)
+
+    def test_rotate_cross(self):
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        g = Rotation.from_euler('z', 90, degrees=True)
+        gs = Rotation.from_euler('z', np.array([[0.], [90.]]), degrees=True)
+        Ta = SecondOrderTensor(np.stack([T.matrix, 2 * T.matrix]))
+        T_cross = Ta.rotate(gs, mode='cross')
+        assert T_cross.shape == (2, 2)
+        np.testing.assert_allclose(T_cross[1, 1].matrix, (2 * T * g).matrix, atol=1e-12)
+
+    def test_rotate_orix_orientation(self):
+        T = SecondOrderTensor([[1, 2, 0], [0, 3, 0], [0, 0, 4]])
+        g = Rotation.from_euler('z', 90, degrees=True)
+        o = Orientation.from_scipy_rotation(g)
+        np.testing.assert_allclose((T * o).matrix, (T * g.inv()).matrix, atol=1e-12)
 
 if __name__ == '__main__':
     unittest.main()
