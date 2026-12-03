@@ -205,6 +205,35 @@ class TestMTEXTexture(unittest.TestCase):
         goss = DiscreteTexture.Goss()
         assert np.allclose(C.Voigt_average(orientations=odf)._matrix, (C * goss)._matrix, atol=1.)
 
+    def test_quadrature_unimodal_matches_goss(self):
+        cf = crystalFrame('m-3m')
+        odf = unimodalODF(rotation.byEuler(0 * degree, 45 * degree, 0 * degree), cf, halfwidth=0.5 * degree)
+        goss = DiscreteTexture.Goss()
+        Cq = C.Voigt_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+        assert np.allclose(Cq._matrix, (C * goss)._matrix, atol=0.5)
+
+    def test_quadrature_uniform_odf_is_isotropic(self):
+        odf = uniformODF(crystalFrame('m-3m'))
+        Cq = C.Voigt_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+        assert np.allclose(Cq._matrix, C.Voigt_average()._matrix, atol=1.5)
+
+    def test_quadrature_via_mtex_texture_and_hill(self):
+        cf = crystalFrame('m-3m')
+        odf = fibreODF(vector3d(1, 1, 1, cf), vector3d(0, 0, 1), halfwidth=10 * degree)
+        t = MTEXTexture(odf, method='quadrature', resolution=10, degrees=True)
+        assert np.allclose(t.mean_tensor(C)._matrix,
+                           C.Voigt_average(orientations=odf, method='quadrature', resolution=10)._matrix,
+                           atol=1e-8)
+        Ch = C.Hill_average(orientations=odf, method='quadrature', resolution=10, degrees=True)
+        assert Ch._matrix.shape == (6, 6)
+        Ca = C.average('voigt', orientations=odf, resolution=10, degrees=True)
+        assert Ca._matrix.shape == (6, 6)
+
+    def test_invalid_method(self):
+        odf = uniformODF(symmetry('m-3m'))
+        with pytest.raises(ValueError):
+            MTEXTexture(odf, method='unknown')
+
     def test_composite_texture(self):
         odf = unimodalODF(rotation.byEuler(0 * degree, 45 * degree, 0 * degree), symmetry('m-3m'), halfwidth=5 * degree)
         t = MTEXTexture(odf, num_samples=5000, seed=1) + DiscreteTexture.Goss()

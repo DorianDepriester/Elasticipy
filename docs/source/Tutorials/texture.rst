@@ -148,26 +148,23 @@ with the ``num_samples`` and ``seed`` arguments, e.g.
 ``C.Hill_average(orientations=MTEXTexture(odf, num_samples=50000, seed=42))``. Such a texture can also be mixed
 with other texture components, e.g. ``MTEXTexture(odf) + DiscreteTexture.Goss()``.
 
-Alternatively, the integral over SO(3) can be computed deterministically by quadrature on a grid covering the
-fundamental zone (the Euler space reduced by the crystal and specimen symmetries), using the broadcasting of
-tensor rotations:
+Alternatively, the integral over SO(3) can be computed deterministically by quadrature, on a grid covering the
+fundamental zone (the Euler space reduced by the crystal symmetry), with ``method='quadrature'``:
 
 .. code-block:: python
 
-    import numpy as np
-    from mtex import regularSO3Grid, crystalFrame, degree
-    from elasticipy.crystal_texture import orientations_from_MTEX
+    C_voigt = C.Voigt_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+    C_reuss = C.Reuss_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+    C_hill = C.Hill_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
 
-    cf = crystalFrame('m-3m')
-    grid = regularSO3Grid(cf, resolution=5*degree).flatten()
-    f = np.asarray(odf.eval(grid)).ravel()          # ODF values on the grid
-    C_voigt = (C * orientations_from_MTEX(grid)).tensor_average(weights=f / f.sum())
-
-This quadrature is deterministic (no seed needed) and converges faster than random sampling for smooth ODFs.
-Its cost and memory however grow as ``1/resolution**3``, and evaluating an ODF reconstructed from experimental
-data (``calcODF``) on a fine grid can be expensive; random sampling remains the most generic approach. Note that
-the ODF and the grid must be defined in the same crystal frame (e.g. ``fibreODF(vector3d(1, 1, 1, cf),
-vector3d(0, 0, 1))``).
+Under the hood, the ODF is evaluated on a regular SO(3) grid (built with the crystal frame of the ODF) and the
+rotated tensors are averaged by broadcasting with weights proportional to the ODF values times the sin(Phi)
+Jacobian of the Euler parametrization. This quadrature is deterministic (no seed needed) and converges faster
+than random sampling for smooth ODFs. Its cost and memory however grow as ``1/resolution**3``, and evaluating
+an ODF reconstructed from experimental data (``calcODF``) on a fine grid can be expensive; random sampling
+remains the most generic approach. The same options are available on
+:class:`~elasticipy.crystal_texture.MTEXTexture` itself, e.g. ``MTEXTexture(odf, method='quadrature',
+resolution=5, degrees=True)``.
 
 Random sampling
 ~~~~~~~~~~~~~~~

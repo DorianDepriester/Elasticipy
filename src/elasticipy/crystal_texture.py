@@ -782,7 +782,7 @@ class MTEXTexture(CrystalTexture):
     """
     _title = 'MTEX ODF texture'
 
-    def __init__(self, odf, phase=None, num_samples=10000, seed=None):
+    def __init__(self, odf, phase=None, num_samples=10000, seed=None, method='sampling', resolution=5., degrees=True):
         """
         Create a crystallographic texture from an ODF defined with MTEX (Python version).
 
@@ -799,9 +799,19 @@ class MTEXTexture(CrystalTexture):
             Phase of the crystal
         num_samples : int, optional
             Number of orientations randomly sampled from the ODF to estimate the mean tensor.
-            Default is 10000.
+            Only used if ``method='sampling'``. Default is 10000.
         seed : int, optional
-            Seed used to sample the ODF, for reproducible results. Default is None.
+            Seed used to sample the ODF, for reproducible results. Only used if ``method='sampling'``.
+            Default is None.
+        method : str {'sampling', 'quadrature'}, optional
+            Method used to compute the ODF-weighted mean of a tensor. 'sampling' (default) draws
+            ``num_samples`` random orientations from the ODF; 'quadrature' integrates deterministically
+            on a grid of the fundamental zone (the Euler space reduced by the crystal symmetry of the ODF)
+            with the given ``resolution``.
+        resolution : float, optional
+            Resolution of the quadrature grid. Only used if ``method='quadrature'``. Default is 5.
+        degrees : bool, optional
+            If True (default), ``resolution`` is given in degrees, otherwise in radians.
 
         See Also
         --------
@@ -820,10 +830,19 @@ class MTEXTexture(CrystalTexture):
         if not hasattr(odf, 'discreteSample'):
             raise TypeError("The ODF must be an object defined with MTEX (e.g. unimodalODF, fibreODF, uniformODF "
                             "or calcODF), providing a discreteSample method")
+        if method not in ('sampling', 'quadrature'):
+            raise ValueError("method must be either 'sampling' or 'quadrature'")
         self.odf = odf
         self.num_samples = num_samples
         self.seed = seed
-        self._details = 'ODF defined with MTEX, sampled with {} orientations'.format(num_samples)
+        self.method = method
+        self.resolution = resolution
+        self.degrees = degrees
+        if method == 'sampling':
+            self._details = 'ODF defined with MTEX, sampled with {} orientations'.format(num_samples)
+        else:
+            self._details = 'ODF defined with MTEX, integrated on a grid of resolution {} {}'.format(
+                resolution, 'deg' if degrees else 'rad')
 
     def sample(self, num=50, seed=None):
         """
@@ -868,8 +887,20 @@ class MTEXTexture(CrystalTexture):
         SymmetricFourthOrderTensor
             mean value of the rotated tensor
         """
+        if self.method == 'quadrature':
+            return self._quadrature_mean(tensor)
         orientations = self.sample(num=self.num_samples)
         return (tensor * orientations).mean()
+
+    def _quadrature_mean(self, tensor):
+        from mtex import regularSO3Grid
+        resolution = np.deg2rad(self.resolution) if self.degrees else self.resolution
+        grid = regularSO3Grid(self.odf.CS, resolution=resolution)
+        flat = grid.flatten()
+        f = np.asarray(self.odf.eval(flat), dtype=float).ravel()
+        weights = f * np.sin(np.asarray(grid.Phi).ravel())
+        orientations = orientations_from_MTEX(flat)
+        return (tensor * orientations).tensor_average(weights=weights / weights.sum())
 
     def plot_as_pole_figure(self, uvw=None, hkl=None, UVTW=None, hkil=None,
                             symmetrise=False, projection='lambert', fig=None, ax=None, **kwargs):
