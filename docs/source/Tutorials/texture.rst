@@ -117,55 +117,6 @@ Again, the Hill average can be computed as follows:
      [  0.23   6.85  -7.07  -0.    43.01  -0.  ]
      [  0.     0.    -0.     6.62   0.    47.45]]
 
-.. _mtex_odfs:
-
-MTEX ODFs
-=========
-If you already defined your texture as an Orientation Distribution Function (ODF) with the
-`Python port of MTEX <https://github.com/mtex-toolbox/pymtex>`_ (``pip install mtex``, requires Python >= 3.12),
-you can wrap it in a :class:`~elasticipy.crystal_texture.MTEXTexture` to compute texture-weighted averages
-(Voigt, Reuss, Hill) directly from the MTEX ODF:
-
-.. code-block:: python
-
-    from mtex import symmetry, fibreODF, vector3d, degree
-    from elasticipy.crystal_texture import MTEXTexture
-    from elasticipy.tensors.elasticity import StiffnessTensor
-
-    cs = symmetry('m-3m')
-    odf = fibreODF(vector3d(1, 1, 1), vector3d(0, 0, 1), halfwidth=10*degree)  # <111> || Z fibre
-
-    C = StiffnessTensor.cubic(C11=186, C12=134, C44=77)  # Copper, mp-30
-    C_voigt = C.Voigt_average(orientations=odf)
-    C_reuss = C.Reuss_average(orientations=odf)
-    C_hill = C.Hill_average(orientations=odf)
-
-Any ODF defined with MTEX can be used (``unimodalODF``, ``fibreODF``, ``uniformODF``, ``BinghamODF``, or an ODF
-estimated from EBSD data with ``calcODF``). By default, the ODF-weighted mean is estimated by random sampling:
-orientations are drawn from the ODF and the rotated tensors are averaged. To control the accuracy and the
-reproducibility of the estimate, wrap the ODF explicitly in a :class:`~elasticipy.crystal_texture.MTEXTexture`
-with the ``num_samples`` and ``seed`` arguments, e.g.
-``C.Hill_average(orientations=MTEXTexture(odf, num_samples=50000, seed=42))``. Such a texture can also be mixed
-with other texture components, e.g. ``MTEXTexture(odf) + DiscreteTexture.Goss()``.
-
-Alternatively, the integral over SO(3) can be computed deterministically by quadrature, on a grid covering the
-fundamental zone (the Euler space reduced by the crystal symmetry), with ``method='quadrature'``:
-
-.. code-block:: python
-
-    C_voigt = C.Voigt_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
-    C_reuss = C.Reuss_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
-    C_hill = C.Hill_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
-
-Under the hood, the ODF is evaluated on a regular SO(3) grid (built with the crystal frame of the ODF) and the
-rotated tensors are averaged by broadcasting with weights proportional to the ODF values times the sin(Phi)
-Jacobian of the Euler parametrization. This quadrature is deterministic (no seed needed) and converges faster
-than random sampling for smooth ODFs. Its cost and memory however grow as ``1/resolution**3``, and evaluating
-an ODF reconstructed from experimental data (``calcODF``) on a fine grid can be expensive; random sampling
-remains the most generic approach. The same options are available on
-:class:`~elasticipy.crystal_texture.MTEXTexture` itself, e.g. ``MTEXTexture(odf, method='quadrature',
-resolution=5, degrees=True)``.
-
 Random sampling
 ~~~~~~~~~~~~~~~
 Sample of orientations can be drawn from all kind of textures. While a "random" sample from a single discrete texture
@@ -216,12 +167,14 @@ Fibre textures can be drawn in a simular way. E.g.:
     >>> fig, ax = gamma.plot_as_pole_figure(uvw=[1,0,0], symmetrise=True)
     >>> fig.show()
 
-Texture analysis with MTEX
-~~~~~~~~~~~~~~~~~~~~~~~~~~
-For the analysis of experimental textures (e.g. measured by EBSD), the
-`Python port of MTEX <https://github.com/mtex-toolbox/pymtex>`_ (``pip install mtex``, requires Python >= 3.12)
-is more adapted than Elasticipy: it can import EBSD data, compute measured pole figures, reconstruct an
-Orientation Distribution Function (ODF) from them, and plot pole figures, ODF sections or fibre sections:
+.. _mtex_odfs:
+
+Working with MTEX
+~~~~~~~~~~~~~~~~~
+For texture analysis and for defining textures as Orientation Distribution Functions (ODFs), the
+`Python port of MTEX <https://github.com/mtex-toolbox/pymtex>`_ (``pip install mtex``, requires Python >= 3.12,
+optional dependency) is more adapted than Elasticipy: it can import EBSD data, compute measured pole figures,
+reconstruct an ODF from them, and plot pole figures, ODF sections or fibre sections:
 
 .. code-block:: python
 
@@ -233,10 +186,19 @@ Orientation Distribution Function (ODF) from them, and plot pole figures, ODF se
     odf = calcODF(pf, halfwidth=5*degree, resolution=5*degree)  # ODF reconstructed from the data
 
 Model textures can also be defined directly as ODFs with ``unimodalODF``, ``fibreODF``, ``uniformODF`` or
-``BinghamODF``, and combined algebraically within MTEX, e.g. ``odf = 0.6 * odf1 + 0.4 * odf2``.
+``BinghamODF``, and combined algebraically within MTEX, e.g. ``odf = 0.6 * odf1 + 0.4 * odf2``. E.g.:
 
+.. code-block:: python
+
+    from mtex import symmetry, fibreODF, vector3d, degree
+
+    cs = symmetry('m-3m')
+    odf = fibreODF(vector3d(1, 1, 1), vector3d(0, 0, 1), halfwidth=10*degree)  # <111> || Z fibre
+
+Using MTEX ODFs for effective properties
+========================================
 Once the ODF is defined in MTEX, it can be passed directly to Elasticipy to compute the texture-weighted
-effective properties (see :ref:`mtex_odfs`):
+effective properties (Voigt, Reuss, Hill averages):
 
 .. code-block:: python
 
@@ -247,7 +209,26 @@ effective properties (see :ref:`mtex_odfs`):
     C_reuss = C.Reuss_average(orientations=odf)
     C_hill = C.Hill_average(orientations=odf)
 
-To control the accuracy and the reproducibility of the orientation sampling performed by Elasticipy, wrap the
-ODF in a :class:`~elasticipy.crystal_texture.MTEXTexture` with the ``num_samples`` and ``seed`` arguments, e.g.
-``C.Hill_average(orientations=MTEXTexture(odf, num_samples=50000, seed=42))``. A deterministic quadrature on a
-grid of the fundamental zone is also possible; see :ref:`mtex_odfs` for a comparison of both approaches.
+By default, the ODF-weighted mean is estimated by random sampling: orientations are drawn from the ODF and the
+rotated tensors are averaged. To control the accuracy and the reproducibility of the estimate, wrap the ODF
+explicitly in a :class:`~elasticipy.crystal_texture.MTEXTexture` with the ``num_samples`` and ``seed`` arguments,
+e.g. ``C.Hill_average(orientations=MTEXTexture(odf, num_samples=50000, seed=42))``. Such a texture can also be
+mixed with other Elasticipy texture components, e.g. ``MTEXTexture(odf) + DiscreteTexture.Goss()``.
+
+Alternatively, the integral over SO(3) can be computed deterministically by quadrature, on a grid covering the
+fundamental zone (the Euler space reduced by the crystal symmetry), with ``method='quadrature'``:
+
+.. code-block:: python
+
+    C_voigt = C.Voigt_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+    C_reuss = C.Reuss_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+    C_hill = C.Hill_average(orientations=odf, method='quadrature', resolution=5, degrees=True)
+
+Under the hood, the ODF is evaluated on a regular SO(3) grid (built with the crystal frame of the ODF) and the
+rotated tensors are averaged by broadcasting with weights proportional to the ODF values times the sin(Phi)
+Jacobian of the Euler parametrization. This quadrature is deterministic (no seed needed) and converges faster
+than random sampling for smooth ODFs. Its cost and memory however grow as ``1/resolution**3``, and evaluating
+an ODF reconstructed from experimental data (``calcODF``) on a fine grid can be expensive; random sampling
+remains the most generic approach. The same options are available on
+:class:`~elasticipy.crystal_texture.MTEXTexture` itself, e.g. ``MTEXTexture(odf, method='quadrature',
+resolution=5, degrees=True)``.
