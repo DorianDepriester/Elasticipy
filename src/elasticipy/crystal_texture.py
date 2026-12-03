@@ -771,6 +771,176 @@ class FibreTexture(CrystalTexture):
         m = Miller(uvw=[1,1,0], phase=phase)
         return FibreTexture.from_Miller_axis(m, [0,1,0])
 
+class MTEXTexture(CrystalTexture):
+    """
+    Class to handle a crystallographic texture defined by an Orientation Distribution Function (ODF) from MTEX
+    (Python version, ``pip install mtex``).
+
+    The ODF-weighted mean of a tensor is estimated by drawing random orientations from the ODF (with the
+    ``discreteSample`` method of the MTEX object) and averaging the rotated tensors. It can therefore be used
+    to compute Voigt, Reuss and Hill averages of a stiffness tensor, e.g. ``C.Hill_average(orientations=t)``.
+    """
+    _title = 'MTEX ODF texture'
+
+    def __init__(self, odf, phase=None, num_samples=10000, seed=None, method='sampling', resolution=5., degrees=True):
+        """
+        Create a crystallographic texture from an ODF defined with MTEX (Python version).
+
+        MTEX (``pip install mtex``) is an optional dependency, not required to use Elasticipy: only the
+        ``discreteSample`` method of the MTEX object is used here, so ``mtex`` must be installed solely
+        when this class is used. Note that MTEX requires Python >= 3.12.
+
+        Parameters
+        ----------
+        odf : mtex SO3Fun
+            Orientation distribution function defined with MTEX, e.g. created with ``unimodalODF``,
+            ``fibreODF``, ``uniformODF``, ``BinghamODF`` or ``calcODF``
+        phase : orix.crystal_map.Phase, optional
+            Phase of the crystal
+        num_samples : int, optional
+            Number of orientations randomly sampled from the ODF to estimate the mean tensor.
+            Only used if ``method='sampling'``. Default is 10000.
+        seed : int, optional
+            Seed used to sample the ODF, for reproducible results. Only used if ``method='sampling'``.
+            Default is None.
+        method : str {'sampling', 'quadrature'}, optional
+            Method used to compute the ODF-weighted mean of a tensor. 'sampling' (default) draws
+            ``num_samples`` random orientations from the ODF; 'quadrature' integrates deterministically
+            on a grid of the fundamental zone (the Euler space reduced by the crystal symmetry of the ODF)
+            with the given ``resolution``.
+        resolution : float, optional
+            Resolution of the quadrature grid. Only used if ``method='quadrature'``. Default is 5.
+        degrees : bool, optional
+            If True (default), ``resolution`` is given in degrees, otherwise in radians.
+
+        See Also
+        --------
+        orientations_from_MTEX : Convert discrete MTEX rotations to an orix Orientation array
+        DiscreteTexture.from_MTEX : Create a crystallographic texture from a single MTEX rotation
+
+        Examples
+        --------
+        >>> from mtex import symmetry, fibreODF, vector3d, degree  # doctest: +SKIP
+        >>> cs = symmetry('m-3m')  # doctest: +SKIP
+        >>> odf = fibreODF(vector3d(1, 1, 1), vector3d(0, 0, 1), halfwidth=10*degree)  # doctest: +SKIP
+        >>> from elasticipy.crystal_texture import MTEXTexture  # doctest: +SKIP
+        >>> t = MTEXTexture(odf, seed=42)  # doctest: +SKIP
+        """
+        super().__init__(phase=phase)
+        if not hasattr(odf, 'discreteSample'):
+            raise TypeError("The ODF must be an object defined with MTEX (e.g. unimodalODF, fibreODF, uniformODF "
+                            "or calcODF), providing a discreteSample method")
+        if method not in ('sampling', 'quadrature'):
+            raise ValueError("method must be either 'sampling' or 'quadrature'")
+        self.odf = odf
+        self.num_samples = num_samples
+        self.seed = seed
+        self.method = method
+        self.resolution = resolution
+        self.degrees = degrees
+        if method == 'sampling':
+            self._details = 'ODF defined with MTEX, sampled with {} orientations'.format(num_samples)
+        else:
+            self._details = 'ODF defined with MTEX, integrated on a grid of resolution {} {}'.format(
+                resolution, 'deg' if degrees else 'rad')
+
+    def sample(self, num=50, seed=None):
+        """
+        Generate a random sample of orientations from the MTEX ODF.
+
+        Parameters
+        ----------
+        num : int, optional
+            Number of random orientations to generate. Default is 50.
+        seed : int, optional
+            Seed to use for generating random numbers. If None (default), the seed given at initialization
+            is used.
+
+        Returns
+        -------
+        orix.quaternion.Orientation
+            Random orientations sampled from the ODF
+
+        Examples
+        --------
+        >>> from mtex import uniformODF, symmetry  # doctest: +SKIP
+        >>> from elasticipy.crystal_texture import MTEXTexture  # doctest: +SKIP
+        >>> t = MTEXTexture(uniformODF(symmetry('m-3m')), seed=123)  # doctest: +SKIP
+        >>> o = t.sample(num=1000)  # doctest: +SKIP
+        """
+        if seed is None:
+            seed = self.seed
+        rng = np.random.default_rng(seed) if seed is not None else None
+        return orientations_from_MTEX(self.odf.discreteSample(num, rng=rng))
+
+    def mean_tensor(self, tensor):
+        """
+        Estimate the ODF-weighted mean of a 4th-order tensor by sampling orientations from the MTEX ODF.
+
+        Parameters
+        ----------
+        tensor : SymmetricFourthOrderTensor
+            Reference tensor (unrotated)
+
+        Returns
+        -------
+        SymmetricFourthOrderTensor
+            mean value of the rotated tensor
+        """
+        if self.method == 'quadrature':
+            return self._quadrature_mean(tensor)
+        orientations = self.sample(num=self.num_samples)
+        return (tensor * orientations).mean()
+
+    def _quadrature_mean(self, tensor):
+        from mtex import regularSO3Grid
+        resolution = np.deg2rad(self.resolution) if self.degrees else self.resolution
+        grid = regularSO3Grid(self.odf.CS, resolution=resolution)
+        flat = grid.flatten()
+        f = np.asarray(self.odf.eval(flat), dtype=float).ravel()
+        weights = f * np.sin(np.asarray(grid.Phi).ravel())
+        orientations = orientations_from_MTEX(flat)
+        return (tensor * orientations).tensor_average(weights=weights / weights.sum())
+
+    def plot_as_pole_figure(self, uvw=None, hkl=None, UVTW=None, hkil=None,
+                            symmetrise=False, projection='lambert', fig=None, ax=None, **kwargs):
+        """
+        Plot the pole figure of a random sample of orientations drawn from the MTEX ODF.
+
+        Parameters
+        ----------
+        uvw : list
+            Miller indices of directions to plot
+        hkl : list
+            Miller indices of plane normal to plot
+        UVTW : list
+            Miller-Bravais indices of directions to plot
+        hkil : list
+            Miller-Bravais indices of plane normal to plot
+        symmetrise : bool, optional
+            Symmetrise the direction/plane to plot the family
+        projection : str, optional
+            Type of projection to use, it can be either stereographic or Lambert
+        fig : matplotlib.figure.Figure, optional
+            Handle to existing figure, if needed
+        ax : matplotlib.projections.polar.PolarAxes, optional
+            Axes to plot on
+        kwargs
+            Keyword arguments to pass to matplotlib's scatter/plot functions
+
+        Returns
+        -------
+        matplotlib.figure.Figure
+            Handle to figure
+        matplotlib.projections.polar.PolarAxes
+            Axes where the pole figure is plotted
+        """
+        return self._plot_as_pf(self.sample(num=self.num_samples),
+                                uvw=uvw, hkl=hkl, UVTW=UVTW, hkil=hkil,
+                                symmetrise=symmetrise,
+                                fig=fig, projection=projection, ax=ax, plot_type='scatter', **kwargs)
+
+
 class CompositeTexture:
     def __init__(self, texture_list):
         """
@@ -819,6 +989,8 @@ class CompositeTexture:
                 kind = 'discrete'
             elif isinstance(t, UniformTexture):
                 kind = 'uniform '
+            elif isinstance(t, MTEXTexture):
+                kind = 'mtex-odf'
             else:
                 kind = 'fibre   '
             table.append(' {:.2f}  {}  {}'.format(t.weight, kind, t._details))
