@@ -1,9 +1,15 @@
 from copy import deepcopy
 
 from matplotlib import pyplot as plt
-from orix.quaternion import Orientation, Quaternion
-from orix.vector import Vector3d, Miller
-from orix.crystal_map import Phase
+try:
+    from orix.quaternion import Orientation, Quaternion
+    from orix.vector import Vector3d, Miller
+    from orix.crystal_map import Phase
+except ImportError:
+    raise ImportError(
+        "orix is required for crystallographic texture features. "
+        "Install it with: pip install elasticipy[crystal]"
+    )
 from scipy.integrate import quad_vec
 import numpy as np
 from elasticipy.polefigure import add_polefigure
