@@ -48,7 +48,7 @@ conda install conda-forge::elasticipy
 
 Crystallographic texture calculations require the optional [orix](https://orix.readthedocs.io/) dependency:
 ````
-pip install elasticipy[crystal]
+pip install elasticipy[crystal]   # or simply: pip install orix
 ````
 
 ## 📚 Documentation

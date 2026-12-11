@@ -8,7 +8,7 @@ try:
 except ImportError:
     raise ImportError(
         "orix is required for crystallographic texture features. "
-        "Install it with: pip install elasticipy[crystal]"
+        "Install it with: pip install elasticipy[crystal] or pip install orix"
     )
 from scipy.integrate import quad_vec
 import numpy as np

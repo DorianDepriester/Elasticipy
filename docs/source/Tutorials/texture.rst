@@ -7,7 +7,8 @@ With the help of `orix <https://orix.readthedocs.io/en/stable/index.html>`_, Ela
 on crystallographic texture (in addition to single orientations; see :ref:`rotations`).
 
 .. note::
-   This tutorial requires the optional ``crystal`` extra: ``pip install elasticipy[crystal]``.
+   This tutorial requires `orix <https://orix.readthedocs.io/en/stable/index.html>`_, installed either with
+   ``pip install elasticipy[crystal]`` or directly with ``pip install orix``.
 
 Define and compose textures
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
