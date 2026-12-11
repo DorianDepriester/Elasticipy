@@ -62,7 +62,8 @@ Polycrystal with random orientations
 
 The Kröner-Eshelby scheme was originally introduced for polycrystals. Let's consider a Be-like hexagonal
 single crystal, whose stiffness tensor is randomly oriented 100 times to build an untextured polycrystal.
-The rotations can be described either with ``orix`` or with ``scipy``. Here, we use ``orix``:
+The rotations can be described either with ``orix`` or with ``scipy``. Here, we use ``orix``
+(requires the optional ``crystal`` extra: ``pip install elasticipy[crystal]``):
 
 .. doctest::
 
