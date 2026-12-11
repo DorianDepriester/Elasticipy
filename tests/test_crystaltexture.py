@@ -291,5 +291,19 @@ class TestCompositeTexture(unittest.TestCase):
         assert approx(n_brass, rel=0.02) == w[2] * n
 
 
+def test_missing_orix_raises_clear_error(monkeypatch):
+    import importlib
+    import sys
+    import pytest
+    import elasticipy.crystal_texture as ct
+    orix_mods = [m for m in sys.modules if m == 'orix' or m.startswith('orix.')]
+    for m in orix_mods:
+        monkeypatch.setitem(sys.modules, m, None)
+    with pytest.raises(ImportError, match=r'elasticipy\[crystal\]'):
+        importlib.reload(ct)
+    monkeypatch.undo()
+    importlib.reload(ct)
+
+
 if __name__ == '__main__':
     unittest.main()
