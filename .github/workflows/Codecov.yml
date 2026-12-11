@@ -27,7 +27,7 @@ jobs:
           python -m pip install --upgrade pip
 
       - name: Install project and its dependencies
-        run: pip install -e .[dev]  # Installe elasticipy et les dépendances dev
+        run: pip install -e .[dev,crystal]  # Installe elasticipy, les dépendances dev et orix (extra crystal)
 
       - name: Run tests
         env:
