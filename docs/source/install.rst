@@ -16,6 +16,23 @@ The recommended way to install Elasticipy is from PyPI:
 This command installs the latest stable release along with its required
 dependencies.
 
+Optional dependencies
+~~~~~~~~~~~~~~~~~~~~~
+
+Some features rely on optional dependencies, installed through *extras*:
+
+.. code-block:: bash
+
+   pip install elasticipy[crystal]
+
+The ``crystal`` extra installs `orix <https://orix.readthedocs.io/>`_, which is
+required for crystallographic texture-based calculations (see :ref:`textures`).
+Equivalently, you can install orix directly:
+
+.. code-block:: bash
+
+   pip install orix
+
 Editable installation (development mode)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

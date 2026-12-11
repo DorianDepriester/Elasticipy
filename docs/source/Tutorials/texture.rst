@@ -6,6 +6,10 @@ Working with crystallographic textures
 With the help of `orix <https://orix.readthedocs.io/en/stable/index.html>`_, Elasticipy allows to compute averages based
 on crystallographic texture (in addition to single orientations; see :ref:`rotations`).
 
+.. note::
+   This tutorial requires `orix <https://orix.readthedocs.io/en/stable/index.html>`_, installed either with
+   ``pip install elasticipy[crystal]`` or directly with ``pip install orix``.
+
 Define and compose textures
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
